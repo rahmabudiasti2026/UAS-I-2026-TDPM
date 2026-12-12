@@ -1,0 +1,409 @@
+"use client";
+
+import React, { useRef, useState } from "react";
+import Link from "next/link";
+import {
+  BookOpenCheck,
+  ClipboardCheck,
+  Lightbulb,
+} from "lucide-react";
+import {
+  USER_EVALUATION_PROBLEMS,
+  evaluateCreativeSubmission,
+  type CreativeEvaluationSummary,
+} from "@/lib/content/evaluasi-user-content";
+import {
+  BelahKetupatDiagram,
+  KebunKolamDiagram,
+  NumberLineSvg,
+} from "@/components/math/CurriculumDiagrams";
+import { useAuth } from "@/components/AuthProvider";
+import { createClient } from "@/lib/supabase/client";
+
+export function CreativeEvaluationTab() {
+  const { user } = useAuth();
+  const startTimeRef = useRef<number>(Date.now());
+  const [responses, setResponses] = useState<Record<string, string>>({});
+  const [verdicts, setVerdicts] = useState<Record<string, "ya" | "tidak">>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [summary, setSummary] = useState<CreativeEvaluationSummary | null>(null);
+  const [activeAltByProblem, setActiveAltByProblem] = useState<
+    Record<string, number>
+  >({
+    eval1: 0,
+    eval2: 0,
+    eval3: 0,
+    eval4: 0,
+  });
+  const [saving, setSaving] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const evalSummary = evaluateCreativeSubmission(responses);
+    if (evalSummary.answeredProblems === 0) {
+      setErrorMsg(
+        "Tuliskan jawabanmu minimal pada satu soal terlebih dahulu sebelum melihat pembahasan kunci jawaban."
+      );
+      return;
+    }
+
+    setSummary(evalSummary);
+    setSubmitted(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    const durationSeconds = Math.max(
+      1,
+      Math.round((Date.now() - startTimeRef.current) / 1000)
+    );
+
+    if (!user) {
+      setSaveNotice(
+        "Feedback pembahasan lengkap sudah terbuka di bawah. Masuk akun jika ingin menyimpan jawaban uraianmu agar dapat dibaca Guru di Panel Guru."
+      );
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const completionPct = Math.round(
+        (evalSummary.answeredProblems / evalSummary.totalProblems) * 100
+      );
+      const { error } = await supabase.from("diagnostic_attempts").insert({
+        user_id: user.id,
+        answers: {
+          mode: "creative_posttest",
+          responses,
+          verdicts,
+        },
+        score: completionPct,
+        correct_count: evalSummary.answeredProblems,
+        total_questions: evalSummary.totalProblems,
+        misconception_summary: {
+          mode: "creative_posttest",
+          klasifikasional: 0,
+          korelasional: 0,
+          teoritikal: 0,
+          answeredProblems: evalSummary.answeredProblems,
+          dominantType: null,
+        },
+        duration_seconds: durationSeconds,
+      });
+
+      if (error) {
+        setSaveNotice("Pembahasan tetap terbuka (jawaban belum tersimpan ke akunmu).");
+      } else {
+        setSaveNotice(
+          "Jawaban uraian Evaluasi PLSV & PtLSV tersimpan ke akunmu dan dapat ditinjau Guru pada Panel Guru."
+        );
+      }
+    } catch {
+      setSaveNotice("Pembahasan terbuka secara lokal.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Post-Submit Feedback Header (No scoring rubric!) */}
+      {submitted && summary && (
+        <div className="rounded-xl border border-[var(--emerald)]/40 bg-[var(--emerald-soft)]/50 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-bold text-[var(--emerald)]">
+                <BookOpenCheck className="h-5 w-5" />
+                Feedback Pembahasan Terbuka — Bandingkan Strategimu dengan Kunci
+                Jawaban!
+              </div>
+              <p className="mt-1 text-sm text-[var(--ink)]">
+                Kamu telah menjawab{" "}
+                <strong>
+                  {summary.answeredProblems} dari {summary.totalProblems} soal
+                </strong>
+                . Tinjau setiap alternatif penyelesaian di bawah tiap soal —
+                meskipun caramu berbeda dengan Alternatif 1, strategi lain yang
+                logis dan setara secara matematis tetap valid!
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/lkpd"
+                className="rounded-lg border border-[var(--border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+              >
+                Review LKPD (LKS 1–3)
+              </Link>
+              <Link
+                href="/diskusi"
+                className="rounded-lg bg-[var(--cobalt)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--cobalt-hover)]"
+              >
+                Diskusikan Cara Kreatifmu
+              </Link>
+            </div>
+          </div>
+          {saveNotice && (
+            <div className="mt-3 rounded-lg border border-[var(--border)] bg-white/80 px-3 py-2 text-xs text-[var(--ink-muted)]">
+              {saving ? "Menyimpan jawaban ke akunmu..." : saveNotice}
+            </div>
+          )}
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="rounded-lg border border-[var(--vermilion)]/30 bg-[var(--vermilion-soft)] px-4 py-3 text-sm font-medium text-[var(--vermilion)]">
+          {errorMsg}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {USER_EVALUATION_PROBLEMS.map((problem) => {
+          const activeAltIdx = activeAltByProblem[problem.id] ?? 0;
+          const activeAlt =
+            problem.alternatives[activeAltIdx] ?? problem.alternatives[0];
+
+          return (
+            <section
+              key={problem.id}
+              className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm"
+            >
+              {/* Header soal */}
+              <div className="border-b border-[var(--border-subtle)] bg-[var(--cobalt-soft)]/50 px-5 py-2.5 sm:px-6">
+                <span className="font-mono text-xs font-bold uppercase tracking-widest text-[var(--cobalt)]">
+                  Soal {problem.number}
+                </span>
+              </div>
+
+              <div className="p-5 sm:p-6">
+              {/* Stimulus soal + diagram opsional */}
+              <div className="grid gap-4 md:grid-cols-12">
+                <p
+                  className={`whitespace-pre-line text-[15px] leading-7 text-[var(--ink)] ${
+                    problem.number === 2 || problem.number === 3
+                      ? "md:col-span-7"
+                      : "md:col-span-12"
+                  }`}
+                >
+                  {problem.prompt}
+                </p>
+
+                {problem.number === 2 && (
+                  <div className="flex flex-col items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3 md:col-span-5">
+                    <BelahKetupatDiagram variant="main" />
+                    <span className="mt-1 font-mono text-[11px] text-[var(--ink-muted)]">
+                      Luas persegi panjang = 56 cm² · 4 segitiga = 28 cm²
+                    </span>
+                  </div>
+                )}
+
+                {problem.number === 3 && (
+                  <div className="flex flex-col items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3 md:col-span-5">
+                    <KebunKolamDiagram />
+                  </div>
+                )}
+              </div>
+
+              {/* Sub-question inputs */}
+              <div className="mt-5 space-y-5">
+                {problem.subQuestions.map((sq) => (
+                  <div key={sq.key}>
+                    <label
+                      htmlFor={sq.key}
+                      className="block text-sm font-semibold leading-snug text-[var(--ink)]"
+                    >
+                      {sq.label}
+                    </label>
+
+                    {sq.inputKind === "yesno_reason" && (
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {(["ya", "tidak"] as const).map((opt) => {
+                          const selected = verdicts[sq.key] === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                setVerdicts((prev) => ({
+                                  ...prev,
+                                  [sq.key]: opt,
+                                }))
+                              }
+                              className={`rounded-lg border px-4 py-2 text-sm font-semibold transition ${
+                                selected
+                                  ? "border-[var(--cobalt)] bg-[var(--cobalt)] text-white"
+                                  : "border-[var(--border)] bg-white text-[var(--ink-muted)] hover:border-[var(--cobalt)] hover:text-[var(--cobalt)]"
+                              }`}
+                            >
+                              {opt === "ya" ? "Benar" : "Tidak Benar"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <textarea
+                      id={sq.key}
+                      rows={4}
+                      value={responses[sq.key] ?? ""}
+                      onChange={(e) =>
+                        setResponses((prev) => ({
+                          ...prev,
+                          [sq.key]: e.target.value,
+                        }))
+                      }
+                      placeholder={sq.placeholder}
+                      className="mt-2.5 w-full rounded-xl border border-[var(--border)] bg-white px-4 py-3 text-sm leading-relaxed text-[var(--ink)] shadow-sm placeholder:text-[var(--ink-subtle)] focus:border-[var(--cobalt)] focus:outline-none focus:ring-2 focus:ring-[var(--cobalt)]/20"
+                    />
+                  </div>
+                ))}
+              </div>
+              </div>
+
+              {/* FEEDBACK PEMBAHASAN (Kunci Jawaban Multi-Alternatif — Tanpa Pedoman Penskoran) */}
+              {submitted && (
+                <div className="mt-5 rounded-xl border border-[var(--cobalt)]/30 bg-[var(--cobalt-soft)]/40 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--cobalt)]">
+                      <Lightbulb className="h-4 w-4" />
+                      Feedback Pembahasan &amp; Alternatif Penyelesaian (Kunci
+                      Jawaban)
+                    </div>
+                    <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                      {problem.alternatives.length} cara / bagian pembahasan
+                    </span>
+                  </div>
+
+                  {/* Alternative switcher */}
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {problem.alternatives.map((alt, idx) => (
+                      <button
+                        key={alt.title}
+                        type="button"
+                        onClick={() =>
+                          setActiveAltByProblem((prev) => ({
+                            ...prev,
+                            [problem.id]: idx,
+                          }))
+                        }
+                        className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                          activeAltIdx === idx
+                            ? "bg-[var(--cobalt)] text-white"
+                            : "border border-[var(--border)] bg-white text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+                        }`}
+                      >
+                        {alt.title.split("—")[0].trim()}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Active Alternative Content */}
+                  {activeAlt && (
+                    <div className="mt-3 rounded-lg border border-[var(--border)] bg-white p-4">
+                      <div className="font-display text-sm font-bold text-[var(--ink)]">
+                        {activeAlt.title}
+                      </div>
+
+                      <div className="mt-2 grid gap-4 md:grid-cols-12">
+                        <div
+                          className={
+                            activeAlt.diagramVariant
+                              ? "space-y-2 md:col-span-7"
+                              : "space-y-2 md:col-span-12"
+                          }
+                        >
+                          <div>
+                            <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--ink-subtle)]">
+                              Diketahui:
+                            </div>
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[var(--ink-muted)]">
+                              {activeAlt.known.map((k) => (
+                                <li key={k}>{k}</li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <div>
+                            <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--ink-subtle)]">
+                              Langkah Penyelesaian:
+                            </div>
+                            <div className="mt-1 space-y-1 rounded-md bg-[var(--surface-muted)] p-2.5 font-mono text-xs text-[var(--ink)]">
+                              {activeAlt.steps.map((st, idx) => (
+                                <div key={idx}>{st}</div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="rounded-md bg-[var(--emerald-soft)]/70 px-3 py-2 text-xs font-semibold text-[var(--emerald)]">
+                            Kesimpulan: {activeAlt.conclusion}
+                          </div>
+                        </div>
+
+                        {activeAlt.diagramVariant && (
+                          <div className="flex flex-col items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)]/50 p-3 md:col-span-5">
+                            <BelahKetupatDiagram
+                              variant={activeAlt.diagramVariant}
+                            />
+                            <span className="mt-1 text-center font-mono text-[11px] text-[var(--ink-muted)]">
+                              Visualisasi {activeAlt.title.split("—")[0].trim()}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Number line feedback for Problem 4 */}
+                      {problem.numberLineSummary && (
+                        <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 p-3">
+                          <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--cobalt)]">
+                            Visualisasi 3 Cara Penyajian HP (Bagian b):
+                          </div>
+                          <div className="mt-2 grid items-center gap-3 sm:grid-cols-2">
+                            <div className="space-y-1 font-mono text-xs text-[var(--ink)]">
+                              <div>
+                                <strong>Notasi Interval:</strong>{" "}
+                                {problem.numberLineSummary.interval}
+                              </div>
+                              <div>
+                                <strong>Pembentuk Himpunan:</strong>{" "}
+                                {problem.numberLineSummary.setBuilder}
+                              </div>
+                            </div>
+                            <div className="flex justify-center">
+                              <NumberLineSvg
+                                boundaryLabel={
+                                  problem.numberLineSummary.boundaryLabel
+                                }
+                                op={problem.numberLineSummary.op}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
+
+        {/* Submit bar */}
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 p-4 shadow-sm backdrop-blur-xs">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--cobalt)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--cobalt-hover)] disabled:opacity-60"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            {submitted
+              ? "Perbarui Jawaban & Pembahasan"
+              : "Kumpulkan & Lihat Feedback Pembahasan"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
