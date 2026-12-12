@@ -1,10 +1,4 @@
-# Cara Menjalankan RuasSetara (PLSV) di Laptop Anda
-
-Aplikasi **RuasSetara — Media Pembelajaran PLSV** (Next.js 15 + Supabase + Tailwind CSS).
-Zip ini adalah salinan lengkap source code pada branch `arena/31e594ae-uas-media-digital`.
-
-> ⚠️ File `.env.local` di dalam zip berisi kunci rahasia (Supabase service role key & kredensial demo).
-> Jangan unggah zip ini ke tempat publik (repo GitHub publik, grup WA, dll.) dan jangan commit `.env.local` ke Git.
+# Cara Menjalankan RuasSetara 
 
 ## 1. Prasyarat
 
@@ -19,16 +13,14 @@ node --version
 npm --version
 ```
 
-## 2. Ekstrak & masuk ke folder project
-
-Ekstrak `RuasSetara-PLSV-project.zip`, lalu buka terminal/command prompt di folder `ruassetara-plsv`:
+## 2. Masuk ke folder project
 
 ```bash
 # Windows (PowerShell / CMD)
-cd ruassetara-plsv
+cd ruassetara
 
 # macOS / Linux
-cd ruassetara-plsv
+cd ruassetara
 ```
 
 ## 3. Install dependency
@@ -39,9 +31,7 @@ npm install
 
 ## 4. Environment variables
 
-File `.env.local` **sudah disertakan** di dalam zip (lengkap dengan nilai Supabase & demo), jadi langkah ini bisa langsung dilewati.
-
-Jika suatu saat Anda ingin membuatnya ulang, buat file `.env.local` berisi kunci berikut
+Buat file `.env.local` berisi kunci berikut
 (lihat `.env.example` untuk formatnya):
 
 ```
@@ -86,10 +76,3 @@ Aplikasi berjalan di **http://localhost:3000**.
 npm run typecheck   # cek TypeScript
 npm test            # jalankan 68 unit test (vitest)
 ```
-
-## 8. Catatan penting
-
-- **Jangan commit `.env.local`** ke Git — file ini sudah masuk `.gitignore`.
-- Data (auth, progres, dll.) tersimpan di project Supabase yang sama dengan yang dipakai versi production, jadi progres Anda di laptop dan di https://ruassetara-plsv.vercel.app berbagi database yang sama.
-- Jika port 3000 dipakai aplikasi lain, jalankan dengan port berbeda: `npm run dev -- -p 3001` (dev script sudah memakai `-p 3000`; sesuaikan di `package.json` bila perlu).
-- Folder `node_modules` dan `.next` sengaja tidak disertakan di zip — keduanya dibuat ulang otomatis oleh `npm install` / `npm run dev|build`.
